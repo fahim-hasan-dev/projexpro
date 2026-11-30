@@ -10,8 +10,12 @@ export const createServiceRequestZod = z.object({
     isOccupied: z.boolean().or(z.string().transform((val) => val === "true")).default(false),
     tenantName: z.string().optional(),
     tenantPhone: z.string().optional(),
+    unit: z.string().optional(),
+    serviceCategory: z.string().optional(),
+    accessInstructions: z.string().optional(),
     locationDetails: z.string().optional(),
     images: z.array(z.string()).or(z.string().transform((val) => [val])).optional(),
+    image: z.string().optional(),
   }),
 });
 
@@ -38,6 +42,7 @@ export const updateStatusZod = z.object({
     reason: z.string().optional(),
     note: z.string().optional(),
     images: z.array(z.string()).or(z.string().transform((val) => [val])).optional(),
+    image: z.string().optional(),
   }),
 });
 

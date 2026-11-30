@@ -41,6 +41,9 @@ export interface IServiceRequest {
   isOccupied: boolean;
   tenantName?: string;
   tenantPhone?: string;
+  unit?: string;
+  serviceCategory?: string;
+  accessInstructions?: string;
   locationDetails?: string;
   images?: string[];
   status: REQUEST_STATUS;

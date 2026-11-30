@@ -15,18 +15,25 @@ const subscriptionDetailsFromDB = async (userPayload: JwtPayload): Promise<ISubs
     const userId = userPayload.authId || userPayload.id;
 
     const subscription = await Subscription.findOne({ user: userId, status: "active" })
-        .populate("plan", "title price duration paymentType features maxUnits")
+        .populate("plan", "title price duration paymentType features maxUnits planType unitPrice minimumPrice")
         .sort({ createdAt: -1 })
         .lean();
 
     if (!subscription) {
         // Fallback: check any latest subscription if active one not found
         const latestSub = await Subscription.findOne({ user: userId })
-            .populate("plan", "title price duration paymentType features maxUnits")
+            .populate("plan", "title price duration paymentType features maxUnits planType unitPrice minimumPrice")
             .sort({ createdAt: -1 })
             .lean();
         if (!latestSub) return {};
+        if (latestSub.isEnterprise && latestSub.enterpriseData?.totalMonthlySubscription) {
+            latestSub.price = latestSub.enterpriseData.totalMonthlySubscription;
+        }
         return latestSub;
+    }
+
+    if (subscription.isEnterprise && subscription.enterpriseData?.totalMonthlySubscription) {
+        subscription.price = subscription.enterpriseData.totalMonthlySubscription;
     }
 
     let paymentMethod = null;
@@ -412,7 +419,7 @@ const approveEnterpriseRequest = async (requestId: string, payload: {
         }
     });
 
-    // Update User
+    // Update User with enterprise details
     await User.findByIdAndUpdate(request.user, {
         subscribe: true,
         subscription: {
@@ -421,7 +428,17 @@ const approveEnterpriseRequest = async (requestId: string, payload: {
             status: "active",
             currentPeriodStart,
             currentPeriodEnd,
-        }
+            isEnterprise: true,
+            price: totalMonthlySubscription,
+            enterpriseData: {
+                planName,
+                effectiveDate,
+                billingDate,
+                numberOfUnits,
+                perUnitFee,
+                totalMonthlySubscription,
+            },
+        },
     });
 
     return {

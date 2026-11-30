@@ -75,6 +75,16 @@ export type IUserSubscriptionInfo = {
     status?: 'active' | 'expired' | 'cancel' | string;
     currentPeriodStart?: Date;
     currentPeriodEnd?: Date;
+    isEnterprise?: boolean;
+    price?: number;
+    enterpriseData?: {
+        planName?: string;
+        effectiveDate?: Date;
+        billingDate?: Date;
+        numberOfUnits?: number;
+        perUnitFee?: number;
+        totalMonthlySubscription?: number;
+    };
 };
 
 export type IUser = {

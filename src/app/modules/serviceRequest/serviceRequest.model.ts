@@ -78,6 +78,21 @@ const serviceRequestSchema = new Schema<IServiceRequest, ServiceRequestModelType
       default: "",
       trim: true,
     },
+    unit: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    serviceCategory: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    accessInstructions: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     locationDetails: {
       type: String,
       default: "",

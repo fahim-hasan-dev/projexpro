@@ -106,6 +106,20 @@ const deleteProperty = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+// Get Property Manager Dashboard Overview
+const getPropertyManagerOverview = catchAsync(async (req: Request, res: Response) => {
+  const user = (req as any).user;
+  const userId = (req.query?.managerId as string) || user?.authId || user?.id;
+  const result = await PropertyServices.getPropertyManagerOverview(userId);
+
+  sendResponse(res, {
+    statusCode: StatusCodes.OK,
+    success: true,
+    message: "Property manager overview retrieved successfully",
+    data: result,
+  });
+});
+
 export const PropertyControllers = {
   createProperty,
   getMyProperties,
@@ -113,4 +127,5 @@ export const PropertyControllers = {
   getSingleProperty,
   updateProperty,
   deleteProperty,
+  getPropertyManagerOverview,
 };

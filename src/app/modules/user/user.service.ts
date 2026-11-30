@@ -5,6 +5,7 @@ import { User, calculateProfileCompletion } from './user.model'
 import { APPROVAL_STATUS, USER_ROLES, USER_STATUS } from '../../../enum/user'
 import { JwtPayload } from 'jsonwebtoken'
 import QueryBuilder from '../../builder/QueryBuilder'
+import { Subscription } from '../subscription/subscription.model'
 
 export const PROPERTY_MANAGER_PROFILE_FIELDS = [
     'contactFullName',
@@ -270,16 +271,36 @@ const updateProfile = async (
 }
 
 const getProfile = async (user: JwtPayload) => {
-    const isExistUser = await User.findById(user.authId).lean().select('-password -authentication')
+    const isExistUser = await User.findById(user.authId)
+        .populate('subscription.plan', 'title planType price unitPrice minimumPrice duration paymentType')
+        .lean()
+        .select('-password -authentication');
     if (!isExistUser) {
         throw new ApiError(
             StatusCodes.NOT_FOUND,
             'The requested profile not found or deleted.',
-        )
+        );
     }
 
-    return sanitizeUserProfile(isExistUser)
-}
+    // Auto-sync enterprise subscription details if active
+    if (isExistUser.subscribe || isExistUser.subscription?.isEnterprise) {
+        const activeSub = await Subscription.findOne({ user: isExistUser._id, status: 'active' })
+            .populate('plan', 'title planType price unitPrice minimumPrice duration paymentType')
+            .lean();
+        if (activeSub && activeSub.isEnterprise && activeSub.enterpriseData) {
+            const enterprisePrice = activeSub.enterpriseData.totalMonthlySubscription || activeSub.price;
+            isExistUser.subscription = {
+                ...(isExistUser.subscription || {}),
+                isEnterprise: true,
+                price: enterprisePrice,
+                enterpriseData: activeSub.enterpriseData,
+                ...(activeSub.plan ? { plan: activeSub.plan as any } : {})
+            };
+        }
+    }
+
+    return sanitizeUserProfile(isExistUser);
+};
 
 const deleteMyAccount = async (user: JwtPayload) => {
     const isExistUser = await User.findById(user.authId)

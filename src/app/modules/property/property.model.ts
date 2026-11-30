@@ -33,6 +33,10 @@ const propertySchema = new Schema<IProperty, PropertyModelType>(
       default: "",
       trim: true,
     },
+    totalBuildings: {
+      type: Number,
+      default: 1,
+    },
     totalUnits: {
       type: Number,
       default: null,

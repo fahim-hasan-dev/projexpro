@@ -64,7 +64,7 @@ const createServiceRequest = async (userId: string, payload: IServiceRequest) =>
 
 // 2. Get all service requests (Role based access)
 const getAllServiceRequests = async (query: Record<string, unknown>, userId: string, role: string) => {
-  const searchFields = ["requestNo", "issueTitle", "description", "tenantName", "tenantPhone", "locationDetails"];
+  const searchFields = ["requestNo", "issueTitle", "description", "unit", "serviceCategory", "accessInstructions", "tenantName", "tenantPhone", "locationDetails"];
   let baseQuery: Record<string, unknown> = { isDeleted: false };
   const safeQuery = { ...query };
 
@@ -99,12 +99,26 @@ const getAllServiceRequests = async (query: Record<string, unknown>, userId: str
 
 // 3. Get single service request details
 const getSingleServiceRequest = async (id: string, userId: string, role: string) => {
-  const request = await populateServiceRequestQuery(
+  let request = await populateServiceRequestQuery(
     ServiceRequestModel.findOne({ _id: id, isDeleted: false })
   );
 
   if (!request) {
     throw new ApiError(StatusCodes.NOT_FOUND, "Service request not found");
+  }
+
+  // Ensure invoice is generated and populated if status is Completed
+  if (request.status === REQUEST_STATUS.COMPLETED && !request.invoice) {
+    try {
+      const invoice = await InvoiceServices.createInvoiceFromServiceRequest(request._id);
+      if (invoice?._id) {
+        request = await populateServiceRequestQuery(
+          ServiceRequestModel.findById(request._id)
+        );
+      }
+    } catch (err) {
+      console.error("Auto-sync invoice in getSingleServiceRequest:", err);
+    }
   }
 
   const requestOwnerId = request.user && (request.user as any)._id ? (request.user as any)._id.toString() : request.user?.toString();

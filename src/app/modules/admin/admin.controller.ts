@@ -106,6 +106,36 @@ const getAllServiceProviders = catchAsync(async (req: Request, res: Response) =>
     });
 });
 
+const getDashboardOverview = catchAsync(async (req: Request, res: Response) => {
+    const result = await AdminServices.getDashboardOverview();
+    sendResponse(res, {
+        statusCode: StatusCodes.OK,
+        success: true,
+        message: 'Dashboard overview statistics retrieved successfully',
+        data: result,
+    });
+});
+
+const getReportsAnalytics = catchAsync(async (req: Request, res: Response) => {
+    const result = await AdminServices.getReportsAnalytics();
+    sendResponse(res, {
+        statusCode: StatusCodes.OK,
+        success: true,
+        message: 'Reports and analytics data retrieved successfully',
+        data: result,
+    });
+});
+
+const getAdminInvoicesLedger = catchAsync(async (req: Request, res: Response) => {
+    const result = await AdminServices.getAdminInvoicesLedger(req.query);
+    sendResponse(res, {
+        statusCode: StatusCodes.OK,
+        success: true,
+        message: 'Admin invoices and payments ledger retrieved successfully',
+        data: result,
+    });
+});
+
 export const AdminController = {
     createAdmin,
     getAllAdmins,
@@ -118,4 +148,7 @@ export const AdminController = {
     managePropertyManagerApproval,
     getAllPropertyManagers,
     getAllServiceProviders,
+    getDashboardOverview,
+    getReportsAnalytics,
+    getAdminInvoicesLedger,
 };

@@ -8,6 +8,9 @@ import { CategoryModel } from "../category/category.model";
 import { User } from "../user/user.model";
 import { IPlan } from "../plan/plan.interface";
 import { syncStripeSubscriptionQuantity } from "../subscription/subscription.utils";
+import { ServiceRequestModel } from "../serviceRequest/serviceRequest.model";
+import { REQUEST_STATUS } from "../serviceRequest/serviceRequest.interface";
+import { Notification } from "../notification/notification.model";
 
 // Helper to calculate total active units for a property manager
 const getManagerTotalUnits = async (userId: string): Promise<number> => {
@@ -231,10 +234,232 @@ const deleteProperty = async (id: string, userId: string, isAdmin: boolean = fal
   return result;
 };
 
+// Property Manager Dashboard Overview
+const getPropertyManagerOverview = async (userId: string) => {
+  const userIdObj = new Types.ObjectId(userId);
+  const now = new Date();
+
+  // 1. Properties & Units
+  const totalProperties = await PropertyModel.countDocuments({
+    user: userIdObj,
+    isDeleted: false,
+  });
+  const totalUnits = await getManagerTotalUnits(userId);
+
+  // 2. Service Requests counts
+  const approvalsRequired = await ServiceRequestModel.countDocuments({
+    user: userIdObj,
+    isDeleted: false,
+    status: REQUEST_STATUS.PENDING_APPROVAL,
+  });
+
+  const activeJobs = await ServiceRequestModel.countDocuments({
+    user: userIdObj,
+    isDeleted: false,
+    status: {
+      $in: [
+        REQUEST_STATUS.PENDING,
+        REQUEST_STATUS.ASSIGNED,
+        REQUEST_STATUS.ACCEPTED,
+        REQUEST_STATUS.IN_PROGRESS,
+      ],
+    },
+  });
+
+  const urgentJobs = await ServiceRequestModel.countDocuments({
+    user: userIdObj,
+    isDeleted: false,
+    status: {
+      $in: [
+        REQUEST_STATUS.PENDING,
+        REQUEST_STATUS.ASSIGNED,
+        REQUEST_STATUS.ACCEPTED,
+        REQUEST_STATUS.IN_PROGRESS,
+      ],
+    },
+    priority: "Urgent",
+  });
+
+  const completedJobs = await ServiceRequestModel.countDocuments({
+    user: userIdObj,
+    isDeleted: false,
+    status: REQUEST_STATUS.COMPLETED,
+  });
+
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const completedThisMonth = await ServiceRequestModel.countDocuments({
+    user: userIdObj,
+    isDeleted: false,
+    status: REQUEST_STATUS.COMPLETED,
+    updatedAt: { $gte: startOfMonth, $lte: endOfMonth },
+  });
+
+  // 3. Monthly Service Request Volume for the current year
+  const currentYear = now.getFullYear();
+  const startOfYear = new Date(currentYear, 0, 1);
+  const endOfYear = new Date(currentYear, 11, 31, 23, 59, 59, 999);
+
+  const monthlyAgg = await ServiceRequestModel.aggregate([
+    {
+      $match: {
+        user: userIdObj,
+        isDeleted: false,
+        createdAt: { $gte: startOfYear, $lte: endOfYear },
+      },
+    },
+    {
+      $group: {
+        _id: { $month: "$createdAt" },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+
+  const monthNames = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+  ];
+  const monthlyMap: Record<number, number> = {};
+  monthlyAgg.forEach((item) => {
+    monthlyMap[item._id] = item.count;
+  });
+
+  const serviceRequestsVolume = monthNames.map((month, idx) => ({
+    month,
+    volume: monthlyMap[idx + 1] || 0,
+  }));
+
+  // 4. Recent Activity
+  const notifications = await Notification.find({ receiver: userIdObj })
+    .sort({ createdAt: -1 })
+    .limit(6)
+    .lean();
+
+  const timeAgo = (date: Date) => {
+    const diffMs = Date.now() - new Date(date).getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHour = Math.floor(diffMin / 60);
+    const diffDay = Math.floor(diffHour / 24);
+
+    if (diffDay > 1) return `${diffDay} days ago`;
+    if (diffDay === 1) return "1 day ago";
+    if (diffHour > 1) return `${diffHour} hours ago`;
+    if (diffHour === 1) return "1 hour ago";
+    if (diffMin > 1) return `${diffMin} mins ago`;
+    return "Just now";
+  };
+
+  const activities: Array<{
+    id: string;
+    text: string;
+    time: string;
+    type: "wrench" | "building" | "receipt" | "check";
+  }> = [];
+
+  if (notifications && notifications.length > 0) {
+    notifications.forEach((n) => {
+      let type: "wrench" | "building" | "receipt" | "check" = "wrench";
+      const titleLower = (n.title || "").toLowerCase();
+      const msgLower = (n.message || "").toLowerCase();
+      if (titleLower.includes("invoice") || msgLower.includes("invoice") || msgLower.includes("bill")) {
+        type = "receipt";
+      } else if (titleLower.includes("property") || msgLower.includes("property")) {
+        type = "building";
+      } else if (titleLower.includes("completed") || titleLower.includes("approved") || titleLower.includes("resolved")) {
+        type = "check";
+      }
+      activities.push({
+        id: (n as any)._id.toString(),
+        text: n.message || n.title,
+        time: timeAgo((n as any).createdAt || new Date()),
+        type,
+      });
+    });
+  }
+
+  // If fewer than 5 activities, supplement with recent service requests
+  if (activities.length < 5) {
+    const recentRequests = await ServiceRequestModel.find({
+      user: userIdObj,
+      isDeleted: false,
+    })
+      .sort({ updatedAt: -1 })
+      .limit(5 - activities.length)
+      .populate("property", "name")
+      .populate("assignedProvider", "firstName lastName userName")
+      .lean();
+
+    recentRequests.forEach((req) => {
+      const propName = (req.property as any)?.name || "Property";
+      let text = `Service request ${req.requestNo} for ${propName}: ${req.issueTitle}`;
+      let type: "wrench" | "building" | "receipt" | "check" = "wrench";
+
+      if (req.status === REQUEST_STATUS.COMPLETED) {
+        text = `Service request ${req.requestNo} completed for ${propName}`;
+        type = "check";
+      } else if (req.status === REQUEST_STATUS.PENDING_APPROVAL) {
+        text = `Service request ${req.requestNo} completed by provider, awaiting approval`;
+        type = "receipt";
+      } else if (req.status === REQUEST_STATUS.ASSIGNED || req.status === REQUEST_STATUS.ACCEPTED) {
+        const provName = (req.assignedProvider as any)?.firstName || "Provider";
+        text = `Service request ${req.requestNo} assigned to ${provName}`;
+        type = "wrench";
+      } else if (req.status === REQUEST_STATUS.IN_PROGRESS) {
+        text = `Service request ${req.requestNo} in progress at ${propName}`;
+        type = "wrench";
+      }
+
+      activities.push({
+        id: (req as any)._id.toString(),
+        text,
+        time: timeAgo((req as any).updatedAt || (req as any).createdAt || new Date()),
+        type,
+      });
+    });
+  }
+
+  // If still fewer than 5, supplement with properties
+  if (activities.length < 5) {
+    const recentProps = await PropertyModel.find({
+      user: userIdObj,
+      isDeleted: false,
+    })
+      .sort({ createdAt: -1 })
+      .limit(5 - activities.length)
+      .lean();
+
+    recentProps.forEach((p) => {
+      activities.push({
+        id: (p as any)._id.toString(),
+        text: `New property ${p.name || "Property"} added`,
+        time: timeAgo((p as any).createdAt || new Date()),
+        type: "building",
+      });
+    });
+  }
+
+  return {
+    stats: {
+      approvalsRequired,
+      activeJobs,
+      urgentJobs,
+      completedJobs,
+      completedThisMonth,
+      totalProperties,
+      totalUnits,
+    },
+    serviceRequestsVolume,
+    recentActivities: activities,
+  };
+};
+
 export const PropertyServices = {
   createProperty,
   getAllProperties,
   getSingleProperty,
   updateProperty,
   deleteProperty,
+  getPropertyManagerOverview,
 };

@@ -13,6 +13,7 @@ export interface IProperty {
   name: string;
   address: string;
   unitSuiteNo?: string;
+  totalBuildings?: number;
   totalUnits?: number;
   floorRange?: string;
   status: PROPERTY_STATUS;

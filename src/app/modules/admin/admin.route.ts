@@ -35,6 +35,24 @@ router.get(
 );
 
 router.get(
+    '/dashboard-overview',
+    auth(ADMIN_ROLES.SUPER_ADMIN, ADMIN_ROLES.ADMIN),
+    AdminController.getDashboardOverview
+);
+
+router.get(
+    '/reports-analytics',
+    auth(ADMIN_ROLES.SUPER_ADMIN, ADMIN_ROLES.ADMIN),
+    AdminController.getReportsAnalytics
+);
+
+router.get(
+    '/invoices-ledger',
+    auth(ADMIN_ROLES.SUPER_ADMIN, ADMIN_ROLES.ADMIN),
+    AdminController.getAdminInvoicesLedger
+);
+
+router.get(
     '/:id',
     auth(ADMIN_ROLES.SUPER_ADMIN, ADMIN_ROLES.ADMIN),
     AdminController.getSingleAdmin

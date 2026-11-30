@@ -26,6 +26,13 @@ router.get(
 );
 
 router.get(
+  "/overview",
+  auth(USER_ROLES.PROPERTY_MANAGER, ADMIN_ROLES.SUPER_ADMIN, ADMIN_ROLES.ADMIN),
+  requireApproval,
+  PropertyControllers.getPropertyManagerOverview
+);
+
+router.get(
   "/",
   auth(USER_ROLES.PROPERTY_MANAGER, ADMIN_ROLES.SUPER_ADMIN, ADMIN_ROLES.ADMIN),
   requireApproval,

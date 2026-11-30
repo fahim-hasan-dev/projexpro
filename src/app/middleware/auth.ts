@@ -11,39 +11,46 @@ const auth =
             try {
                 const tokenWithBearer = req.headers.authorization
 
-
                 if (!tokenWithBearer) {
-                    throw new ApiError(StatusCodes.NOT_FOUND, 'Token not found!')
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Token not found!')
                 }
 
-                if (tokenWithBearer && tokenWithBearer.startsWith('Bearer')) {
-                    const token = tokenWithBearer.split(' ')[1]
+                if (!tokenWithBearer.startsWith('Bearer ')) {
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid authorization format. Expected Bearer <token>')
+                }
 
-                    try {
-                        // Verify token
-                        const verifyUser = jwtHelper.verifyToken(
-                            token,
-                            config.jwt.jwt_secret as Secret,
+                const token = tokenWithBearer.split(' ')[1]
+                if (!token) {
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Token is missing')
+                }
+
+                try {
+                    // Verify token
+                    const verifyUser = jwtHelper.verifyToken(
+                        token,
+                        config.jwt.jwt_secret as Secret,
+                    )
+
+                    // Set user to header
+                    req.user = verifyUser
+
+                    // Guard user
+                    if (roles.length && !roles.includes(verifyUser.role)) {
+                        throw new ApiError(
+                            StatusCodes.FORBIDDEN,
+                            "You don't have permission to access this API",
                         )
-
-                        // Set user to header
-                        req.user = verifyUser
-
-                        // Guard user
-                        if (roles.length && !roles.includes(verifyUser.role)) {
-                            throw new ApiError(
-                                StatusCodes.FORBIDDEN,
-                                "You don't have permission to access this API",
-                            )
-                        }
-
-                        next()
-                    } catch (error) {
-                        if (error instanceof Error && error.name === 'TokenExpiredError') {
-                            throw new ApiError(StatusCodes.UNAUTHORIZED, 'Access Token has expired')
-                        }
-                        next(error)
                     }
+
+                    next()
+                } catch (error) {
+                    if (error instanceof Error && error.name === 'TokenExpiredError') {
+                        throw new ApiError(StatusCodes.UNAUTHORIZED, 'Access Token has expired')
+                    }
+                    if (error instanceof Error && error.name === 'JsonWebTokenError') {
+                        throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid Access Token')
+                    }
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Authentication failed')
                 }
             } catch (error) {
                 next(error)
@@ -62,43 +69,43 @@ export const tempAuth =
         async (req: Request, res: Response, next: NextFunction) => {
             try {
                 const tokenWithBearer = req.headers.authorization
-                console.log('tempAuth tokenWithBearer', req.headers.authorization)
                 if (!tokenWithBearer) {
-                    throw new ApiError(StatusCodes.NOT_FOUND, 'Token not found!')
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Token not found!')
                 }
 
-                if (tokenWithBearer && tokenWithBearer.startsWith('Bearer')) {
-                    const token = tokenWithBearer.split(' ')[1]
+                if (!tokenWithBearer.startsWith('Bearer ')) {
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid authorization format. Expected Bearer <token>')
+                }
 
-                    console.log({ token })
+                const token = tokenWithBearer.split(' ')[1]
+                if (!token) {
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Token is missing')
+                }
 
-                    try {
-                        // Verify token
-                        const verifyUser = jwtHelper.verifyToken(
-                            token,
-                            config.jwt.temp_jwt_secret as Secret,
+                try {
+                    // Verify token
+                    const verifyUser = jwtHelper.verifyToken(
+                        token,
+                        config.jwt.temp_jwt_secret as Secret,
+                    )
+
+                    // Set user to header
+                    req.user = verifyUser
+
+                    // Guard user
+                    if (roles.length && !roles.includes(verifyUser.role)) {
+                        throw new ApiError(
+                            StatusCodes.FORBIDDEN,
+                            "You don't have permission to access this API",
                         )
-
-                        console.log({ verifyUser })
-
-                        // Set user to header
-                        req.user = verifyUser
-
-                        // Guard user
-                        if (roles.length && !roles.includes(verifyUser.role)) {
-                            throw new ApiError(
-                                StatusCodes.FORBIDDEN,
-                                "You don't have permission to access this API",
-                            )
-                        }
-
-                        next()
-                    } catch (error) {
-                        if (error instanceof Error && error.name === 'TokenExpiredError') {
-                            throw new ApiError(StatusCodes.UNAUTHORIZED, 'Access Token has expired')
-                        }
-                        throw new ApiError(StatusCodes.FORBIDDEN, 'Invalid Access Token')
                     }
+
+                    next()
+                } catch (error) {
+                    if (error instanceof Error && error.name === 'TokenExpiredError') {
+                        throw new ApiError(StatusCodes.UNAUTHORIZED, 'Access Token has expired')
+                    }
+                    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid Access Token')
                 }
             } catch (error) {
                 next(error)
